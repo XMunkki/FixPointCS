@@ -33,6 +33,9 @@
 
 // Include numeric types
 #include <stdint.h>
+#if defined(_MSC_VER)
+#   include <intrin.h>
+#endif
 #include "FixedUtil.h"
 
 
@@ -272,17 +275,25 @@ namespace Fixed64
     static FP_INT MulIntLongLow(FP_INT a, FP_LONG b)
     {
         FP_ASSERT(a >= 0);
+    #if defined(__SIZEOF_INT128__)
+        return (FP_INT)(((__int128)a * (__int128)b) >> Shift);
+    #else
         FP_INT bi = (FP_INT)(b >> Shift);
         FP_LONG bf = b & FractionMask;
         return (FP_INT)FixedUtil::LogicalShiftRight(a * bf, Shift) + a * bi;
+    #endif
     }
 
     static FP_LONG MulIntLongLong(FP_INT a, FP_LONG b)
     {
         FP_ASSERT(a >= 0);
+    #if defined(__SIZEOF_INT128__)
+        return (FP_LONG)(((__int128)a * (__int128)b) >> Shift);
+    #else
         FP_LONG bi = b >> Shift;
         FP_LONG bf = b & FractionMask;
         return FixedUtil::LogicalShiftRight(a * bf, Shift) + a * bi;
+    #endif
     }
 
     /// <summary>
@@ -295,7 +306,11 @@ namespace Fixed64
 
     static FP_INT Nlz(FP_ULONG x)
     {
-    #if NET5_0_OR_GREATER
+    #if (defined(__GNUC__) || defined(__clang__)) && (defined(__LZCNT__) || defined(__aarch64__) || defined(__arm__) || defined(__riscv_zbb))
+        return (x == 0) ? 64 : (FP_INT)__builtin_clzll(x);
+    #elif defined(_MSC_VER) && defined(_M_X64) && defined(__AVX2__)
+        return (FP_INT)__lzcnt64(x);
+    #elif NET5_0_OR_GREATER
         return System.Numerics.BitOperations.LeadingZeroCount(x);
     #else
         FP_INT n = 0;
@@ -319,10 +334,8 @@ namespace Fixed64
 
         FP_LONG sign_dif = arg_a ^ arg_b;
 
-        static const FP_ULONG b = INT64_C(0x100000000); // Number base (32 bits)
         FP_ULONG abs_arg_a = (FP_ULONG)((arg_a < 0) ? -arg_a : arg_a);
         FP_ULONG u1 = abs_arg_a >> 32;
-        FP_ULONG u0 = abs_arg_a << 32;
         FP_ULONG v = (FP_ULONG)((arg_b < 0) ? -arg_b : arg_b);
 
         // Overflow?
@@ -331,6 +344,13 @@ namespace Fixed64
             //rem = 0;
             return INT64_C(0x7fffffffffffffff);
         }
+
+    #if defined(__SIZEOF_INT128__)
+        FP_ULONG ret = (FP_ULONG)((((unsigned __int128)abs_arg_a) << 32) / v);
+        return (sign_dif < 0) ? -(FP_LONG)ret : (FP_LONG)ret;
+    #else
+        static const FP_ULONG b = INT64_C(0x100000000); // Number base (32 bits)
+        FP_ULONG u0 = abs_arg_a << 32;
 
         // Shift amount for norm
         FP_INT s = Nlz(v); // 0 <= s <= 63
@@ -378,6 +398,7 @@ namespace Fixed64
 
         FP_ULONG ret = q1 * b + q0;
         return (sign_dif < 0) ? -(FP_LONG)ret : (FP_LONG)ret;
+    #endif
     }
 
     /// <summary>

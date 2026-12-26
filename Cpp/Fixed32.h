@@ -33,6 +33,9 @@
 
 // Include numeric types
 #include <stdint.h>
+#if defined(_MSC_VER)
+#   include <intrin.h>
+#endif
 #include "FixedUtil.h"
 #include "Fixed64.h"
 
@@ -278,7 +281,11 @@ namespace Fixed32
 
     static FP_INT Nlz(FP_UINT x)
     {
-    #if NET5_0_OR_GREATER
+    #if (defined(__GNUC__) || defined(__clang__)) && (defined(__LZCNT__) || defined(__aarch64__) || defined(__arm__) || defined(__riscv_zbb))
+        return (x == 0) ? 32 : (FP_INT)__builtin_clz(x);
+    #elif defined(_MSC_VER) && defined(__AVX2__)
+        return (FP_INT)__lzcnt(x);
+    #elif NET5_0_OR_GREATER
         return System.Numerics.BitOperations.LeadingZeroCount(x);
     #else
         FP_INT n = 0;
