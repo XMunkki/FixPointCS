@@ -275,25 +275,25 @@ namespace Fixed64
     static FP_INT MulIntLongLow(FP_INT a, FP_LONG b)
     {
         FP_ASSERT(a >= 0);
-    #if defined(__SIZEOF_INT128__)
+        #if defined(__SIZEOF_INT128__)
         return (FP_INT)(((__int128)a * (__int128)b) >> Shift);
-    #else
+        #else
         FP_INT bi = (FP_INT)(b >> Shift);
         FP_LONG bf = b & FractionMask;
         return (FP_INT)FixedUtil::LogicalShiftRight(a * bf, Shift) + a * bi;
-    #endif
+        #endif
     }
 
     static FP_LONG MulIntLongLong(FP_INT a, FP_LONG b)
     {
         FP_ASSERT(a >= 0);
-    #if defined(__SIZEOF_INT128__)
+        #if defined(__SIZEOF_INT128__)
         return (FP_LONG)(((__int128)a * (__int128)b) >> Shift);
-    #else
+        #else
         FP_LONG bi = b >> Shift;
         FP_LONG bf = b & FractionMask;
         return FixedUtil::LogicalShiftRight(a * bf, Shift) + a * bi;
-    #endif
+        #endif
     }
 
     /// <summary>
@@ -301,18 +301,16 @@ namespace Fixed64
     /// </summary>
     static FP_LONG Lerp(FP_LONG a, FP_LONG b, FP_LONG t)
     {
-        return Mul(a, t) + Mul(b, One - t);
+        return Mul(a, One - t) + Mul(b, t);
     }
 
     static FP_INT Nlz(FP_ULONG x)
     {
-    #if (defined(__GNUC__) || defined(__clang__)) && (defined(__LZCNT__) || defined(__aarch64__) || defined(__arm__) || defined(__riscv_zbb))
+        #if defined(__GNUC__) || defined(__clang__)
         return (x == 0) ? 64 : (FP_INT)__builtin_clzll(x);
-    #elif defined(_MSC_VER) && defined(_M_X64) && defined(__AVX2__)
+        #elif defined(_MSC_VER) && defined(_M_X64) && defined(__AVX2__)
         return (FP_INT)__lzcnt64(x);
-    #elif NET5_0_OR_GREATER
-        return System.Numerics.BitOperations.LeadingZeroCount(x);
-    #else
+        #else
         FP_INT n = 0;
         if (x <= INT64_C(0x00000000FFFFFFFF)) { n = n + 32; x = x << 32; }
         if (x <= INT64_C(0x0000FFFFFFFFFFFF)) { n = n + 16; x = x << 16; }
@@ -322,7 +320,7 @@ namespace Fixed64
         if (x <= INT64_C(0x7FFFFFFFFFFFFFFF)) { n = n + 1; }
         if (x == 0) return 64;
         return n;
-    #endif
+        #endif
     }
 
     /// <summary>
@@ -330,13 +328,13 @@ namespace Fixed64
     /// </summary>
     static FP_LONG DivPrecise(FP_LONG arg_a, FP_LONG arg_b)
     {
-        // From http://www.hackersdelight.org/hdcodetxt/divlu.c.txt
+        // From https://web.archive.org/web/20190109053731/http://www.hackersdelight.org/hdcodetxt/divlu.c.txt
 
         FP_LONG sign_dif = arg_a ^ arg_b;
 
-        FP_ULONG abs_arg_a = (FP_ULONG)((arg_a < 0) ? -arg_a : arg_a);
+        FP_ULONG abs_arg_a = (arg_a < 0) ? -(FP_ULONG)arg_a : (FP_ULONG)arg_a;
         FP_ULONG u1 = abs_arg_a >> 32;
-        FP_ULONG v = (FP_ULONG)((arg_b < 0) ? -arg_b : arg_b);
+        FP_ULONG v = (arg_b < 0) ? -(FP_ULONG)arg_b : (FP_ULONG)arg_b;
 
         // Overflow?
         if (u1 >= v)
@@ -345,10 +343,10 @@ namespace Fixed64
             return INT64_C(0x7fffffffffffffff);
         }
 
-    #if defined(__SIZEOF_INT128__)
+        #if defined(__SIZEOF_INT128__)
         FP_ULONG ret = (FP_ULONG)((((unsigned __int128)abs_arg_a) << 32) / v);
-        return (sign_dif < 0) ? -(FP_LONG)ret : (FP_LONG)ret;
-    #else
+        return (sign_dif < 0) ? (FP_LONG)(-ret) : (FP_LONG)ret;
+        #else
         static const FP_ULONG b = INT64_C(0x100000000); // Number base (32 bits)
         FP_ULONG u0 = abs_arg_a << 32;
 
@@ -397,8 +395,8 @@ namespace Fixed64
         // rem = (FP_LONG)r;
 
         FP_ULONG ret = q1 * b + q0;
-        return (sign_dif < 0) ? -(FP_LONG)ret : (FP_LONG)ret;
-    #endif
+        return (sign_dif < 0) ? (FP_LONG)(-ret) : (FP_LONG)ret;
+        #endif
     }
 
     /// <summary>
@@ -1004,6 +1002,10 @@ namespace Fixed64
     /// </summary>
     static FP_LONG Pow(FP_LONG x, FP_LONG exponent)
     {
+        // n^0 == 1
+        if (exponent == 0)
+            return One;
+
         // Return 0 for invalid values
         if (x <= 0)
         {
@@ -1020,6 +1022,10 @@ namespace Fixed64
     /// </summary>
     static FP_LONG PowFast(FP_LONG x, FP_LONG exponent)
     {
+        // n^0 == 1
+        if (exponent == 0)
+            return One;
+
         // Return 0 for invalid values
         if (x <= 0)
         {
@@ -1036,6 +1042,10 @@ namespace Fixed64
     /// </summary>
     static FP_LONG PowFastest(FP_LONG x, FP_LONG exponent)
     {
+        // n^0 == 1
+        if (exponent == 0)
+            return One;
+
         // Return 0 for invalid values
         if (x <= 0)
         {

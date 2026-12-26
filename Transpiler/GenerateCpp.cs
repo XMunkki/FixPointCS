@@ -67,6 +67,14 @@ namespace Transpiler
                 if (line_trimmed.StartsWith("["))
                     continue;
 
+                // Unwrap "// #..." raw C++ preprocessor directives verbatim
+                if (line_trimmed.StartsWith("// #"))
+                {
+                    int idx = line.IndexOf("// #");
+                    sb.AppendLine(line.Substring(0, idx) + line.Substring(idx + 3));
+                    continue;
+                }
+
                 // Process the line
                 line = Util.ReplaceWholeWord(line, "public", "");
                 line = Util.ReplaceWholeWord(line, "private", "");
@@ -130,7 +138,10 @@ namespace Transpiler
 
             string includes = "";
             if (mode != Mode.Util)
+            {
+                includes += "#if defined(_MSC_VER)\n#   include <intrin.h>\n#endif\n";
                 includes += "#include \"FixedUtil.h\"\n";
+            }
             if (mode == Mode.Fp32)
                 includes += "#include \"Fixed64.h\"\n";
 

@@ -315,18 +315,38 @@ namespace FixPointCS
         private static int MulIntLongLow(int a, long b)
         {
             Debug.Assert(a >= 0);
+#if CPP
+            // #if defined(__SIZEOF_INT128__)
+            return (int)(((__int128)a * (__int128)b) >> Shift);
+            // #else
             int bi = (int)(b >> Shift);
             long bf = b & FractionMask;
             return (int)FixedUtil.LogicalShiftRight(a * bf, Shift) + a * bi;
+            // #endif
+#else
+            int bi = (int)(b >> Shift);
+            long bf = b & FractionMask;
+            return (int)FixedUtil.LogicalShiftRight(a * bf, Shift) + a * bi;
+#endif
         }
 
         [MethodImpl(FixedUtil.AggressiveInlining)]
         private static long MulIntLongLong(int a, long b)
         {
             Debug.Assert(a >= 0);
+#if CPP
+            // #if defined(__SIZEOF_INT128__)
+            return (long)(((__int128)a * (__int128)b) >> Shift);
+            // #else
             long bi = b >> Shift;
             long bf = b & FractionMask;
             return FixedUtil.LogicalShiftRight(a * bf, Shift) + a * bi;
+            // #endif
+#else
+            long bi = b >> Shift;
+            long bf = b & FractionMask;
+            return FixedUtil.LogicalShiftRight(a * bf, Shift) + a * bi;
+#endif
         }
 
         /// <summary>
@@ -338,7 +358,26 @@ namespace FixPointCS
             return Mul(a, One - t) + Mul(b, t);
         }
 
-#if JAVA
+#if CPP
+        private static int Nlz(ulong x)
+        {
+            // #if defined(__GNUC__) || defined(__clang__)
+            return (x == 0) ? 64 : (int)__builtin_clzll(x);
+            // #elif defined(_MSC_VER) && defined(_M_X64) && defined(__AVX2__)
+            return (int)__lzcnt64(x);
+            // #else
+            int n = 0;
+            if (x <= 0x00000000FFFFFFFFL) { n = n + 32; x = x << 32; }
+            if (x <= 0x0000FFFFFFFFFFFFL) { n = n + 16; x = x << 16; }
+            if (x <= 0x00FFFFFFFFFFFFFFL) { n = n + 8; x = x << 8; }
+            if (x <= 0x0FFFFFFFFFFFFFFFL) { n = n + 4; x = x << 4; }
+            if (x <= 0x3FFFFFFFFFFFFFFFL) { n = n + 2; x = x << 2; }
+            if (x <= 0x7FFFFFFFFFFFFFFFL) { n = n + 1; }
+            if (x == 0) return 64;
+            return n;
+            // #endif
+        }
+#elif JAVA
         private static int Nlz(long x)
         {
             return Long.numberOfLeadingZeros(x);
@@ -370,7 +409,75 @@ namespace FixPointCS
         {
             // From https://web.archive.org/web/20190109053731/http://www.hackersdelight.org/hdcodetxt/divlu.c.txt
 
-#if JAVA
+#if CPP
+            long sign_dif = arg_a ^ arg_b;
+
+            ulong abs_arg_a = (arg_a < 0) ? -(ulong)arg_a : (ulong)arg_a;
+            ulong u1 = abs_arg_a >> 32;
+            ulong v = (arg_b < 0) ? -(ulong)arg_b : (ulong)arg_b;
+
+            // Overflow?
+            if (u1 >= v)
+            {
+                //rem = 0;
+                return 0x7fffffffffffffffL;
+            }
+
+            // #if defined(__SIZEOF_INT128__)
+            ulong ret = (ulong)((((unsigned __int128)abs_arg_a) << 32) / v);
+            return (sign_dif < 0) ? (long)(-ret) : (long)ret;
+            // #else
+            const ulong b = 0x100000000L; // Number base (32 bits)
+            ulong u0 = abs_arg_a << 32;
+
+            // Shift amount for norm
+            int s = Nlz(v); // 0 <= s <= 63
+            v = v << s; // Normalize the divisor
+            ulong vn1 = v >> 32; // Break the divisor into two 32-bit digits
+            ulong vn0 = v & 0xffffffffL;
+
+            ulong un32 = (u1 << s) | (u0 >> (64 - s)) & (ulong)((long)-s >> 63);
+            ulong un10 = u0 << s; // Shift dividend left
+
+            ulong un1 = un10 >> 32; // Break the right half of dividend into two digits
+            ulong un0 = un10 & 0xffffffffL;
+
+            // Compute the first quotient digit, q1
+            ulong q1 = un32 / vn1;
+            ulong rhat = un32 - q1 * vn1;
+            do
+            {
+                if ((q1 >= b) || ((q1 * vn0) > (b * rhat + un1)))
+                {
+                    q1 = q1 - 1;
+                    rhat = rhat + vn1;
+                }
+                else break;
+            } while (rhat < b);
+
+            ulong un21 = un32 * b + un1 - q1 * v; // Multiply and subtract
+
+            // Compute the second quotient digit, q0
+            ulong q0 = un21 / vn1;
+            rhat = un21 - q0 * vn1;
+            do
+            {
+                if ((q0 >= b) || ((q0 * vn0) > (b * rhat + un0)))
+                {
+                    q0 = q0 - 1;
+                    rhat = rhat + vn1;
+                }
+                else break;
+            } while (rhat < b);
+
+            // Calculate the remainder
+            // ulong r = (un21 * b + un0 - q0 * v) >> s;
+            // rem = (long)r;
+
+            ulong ret = q1 * b + q0;
+            return (sign_dif < 0) ? (long)(-ret) : (long)ret;
+            // #endif
+#elif JAVA
             long sign_dif = arg_a ^ arg_b;
 
             const long b = 0x100000000L; // Number base (32 bits)

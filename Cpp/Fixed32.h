@@ -281,13 +281,11 @@ namespace Fixed32
 
     static FP_INT Nlz(FP_UINT x)
     {
-    #if (defined(__GNUC__) || defined(__clang__)) && (defined(__LZCNT__) || defined(__aarch64__) || defined(__arm__) || defined(__riscv_zbb))
+        #if defined(__GNUC__) || defined(__clang__)
         return (x == 0) ? 32 : (FP_INT)__builtin_clz(x);
-    #elif defined(_MSC_VER) && defined(__AVX2__)
+        #elif defined(_MSC_VER) && defined(__AVX2__)
         return (FP_INT)__lzcnt(x);
-    #elif NET5_0_OR_GREATER
-        return System.Numerics.BitOperations.LeadingZeroCount(x);
-    #else
+        #else
         FP_INT n = 0;
         if (x <= 0x0000FFFF) { n = n + 16; x = x << 16; }
         if (x <= 0x00FFFFFF) { n = n + 8; x = x << 8; }
@@ -296,7 +294,7 @@ namespace Fixed32
         if (x <= 0x7FFFFFFF) { n = n + 1; }
         if (x == 0) return 32;
         return n;
-    #endif
+        #endif
     }
 
     /// <summary>
@@ -388,9 +386,13 @@ namespace Fixed32
     /// </summary>
     static FP_INT Mod(FP_INT a, FP_INT b)
     {
-        FP_INT di = a / b;
-        FP_INT ret = a - (di * b);
-        return ret;
+        if (b == 0)
+        {
+            FixedUtil::InvalidArgument("Fixed32.Mod", "b", b);
+            return 0;
+        }
+
+        return a % b;
     }
 
     /// <summary>
@@ -899,6 +901,10 @@ namespace Fixed32
     /// </summary>
     static FP_INT Pow(FP_INT x, FP_INT exponent)
     {
+        // n^0 == 1
+        if (exponent == 0)
+            return One;
+
         // Return 0 for invalid values
         if (x <= 0)
         {
@@ -915,6 +921,10 @@ namespace Fixed32
     /// </summary>
     static FP_INT PowFast(FP_INT x, FP_INT exponent)
     {
+        // n^0 == 1
+        if (exponent == 0)
+            return One;
+
         // Return 0 for invalid values
         if (x <= 0)
         {
@@ -931,6 +941,10 @@ namespace Fixed32
     /// </summary>
     static FP_INT PowFastest(FP_INT x, FP_INT exponent)
     {
+        // n^0 == 1
+        if (exponent == 0)
+            return One;
+
         // Return 0 for invalid values
         if (x <= 0)
         {

@@ -317,7 +317,25 @@ namespace FixPointCS
             return (int)((ta + tb) >> Shift);
         }
 
-#if JAVA
+#if CPP
+        private static int Nlz(uint x)
+        {
+            // #if defined(__GNUC__) || defined(__clang__)
+            return (x == 0) ? 32 : (int)__builtin_clz(x);
+            // #elif defined(_MSC_VER) && defined(__AVX2__)
+            return (int)__lzcnt(x);
+            // #else
+            int n = 0;
+            if (x <= 0x0000FFFF) { n = n + 16; x = x << 16; }
+            if (x <= 0x00FFFFFF) { n = n + 8; x = x << 8; }
+            if (x <= 0x0FFFFFFF) { n = n + 4; x = x << 4; }
+            if (x <= 0x3FFFFFFF) { n = n + 2; x = x << 2; }
+            if (x <= 0x7FFFFFFF) { n = n + 1; }
+            if (x == 0) return 32;
+            return n;
+            // #endif
+        }
+#elif JAVA
         private static int Nlz(int x)
         {
             return Integer.numberOfLeadingZeros(x);
